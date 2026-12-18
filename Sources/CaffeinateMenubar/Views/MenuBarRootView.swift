@@ -6,6 +6,7 @@ struct MenuBarRootView: View {
     @EnvironmentObject var runningApps: RunningAppsService
     @EnvironmentObject var launchAtLogin: LaunchAtLoginService
     @EnvironmentObject var updateChecker: UpdateCheckerService
+    @EnvironmentObject var activitySimulator: ActivitySimulator
 
     @AppStorage("flags.rawValue") private var flagsRawValue: Int = CaffeinateFlags.preventIdleSleep.rawValue
     @AppStorage("duration.option") private var durationOption: DurationOption = .indefinite
@@ -37,6 +38,9 @@ struct MenuBarRootView: View {
             actionRow
 
             Divider()
+            ActivitySimulatorSection(simulator: activitySimulator)
+
+            Divider()
             launchAtLoginRow
 
             if let update = updateChecker.availableUpdate {
@@ -55,6 +59,8 @@ struct MenuBarRootView: View {
         }
         .padding(14)
         .frame(width: 280)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(MenuWindowHeightFitter())
     }
 
     private var header: some View {

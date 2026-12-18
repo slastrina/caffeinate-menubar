@@ -53,6 +53,13 @@ so Gatekeeper opens them with no warnings.
 - **Visual state indicator:** the menubar icon swaps between
   `cup.and.saucer` (idle) and `cup.and.saucer.fill` (active), with a live
   countdown in the dropdown while running
+- **Keep status active** *(opt-in)* — during a caffeinate session (so it
+  honors the session's timer and "while app runs" target), after 30 s with no
+  keyboard or mouse input, moves the cursor along a randomized, curved path every 10–35 s so
+  Teams, Slack, etc. don't flip you to "Away". Any real input hands control
+  straight back, and the cursor always returns to where you left it. Paused
+  while the screen is locked. Needs **Accessibility** permission
+  (System Settings → Privacy & Security → Accessibility).
 - **Launch at login** (via `SMAppService`)
 - **Last-used flags + duration are remembered** across launches
 
