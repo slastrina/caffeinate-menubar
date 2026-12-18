@@ -12,7 +12,7 @@ source via `swift build`. A universal binary is planned for a follow-up.
 [![Build](https://github.com/slastrina/caffeinate-menubar/actions/workflows/release.yml/badge.svg)](https://github.com/slastrina/caffeinate-menubar/actions/workflows/release.yml)
 
 <p align="center">
-  <img src="docs/menubar-dropdown.png" alt="CaffeinateMenubar dropdown showing flag toggles, duration picker, and app-tied session controls" width="360">
+  <img src="docs/menubar-dropdown.png" alt="CaffeinateMenubar dropdown showing flag toggles, duration picker, app-tied session controls, and the Keep status active toggle" width="360">
 </p>
 
 ---
@@ -52,14 +52,20 @@ so Gatekeeper opens them with no warnings.
   session ends automatically when that app quits
 - **Visual state indicator:** the menubar icon swaps between
   `cup.and.saucer` (idle) and `cup.and.saucer.fill` (active), with a live
-  countdown in the dropdown while running
-- **Keep status active** *(opt-in)* — during a caffeinate session (so it
-  honors the session's timer and "while app runs" target), after 30 s with no
-  keyboard or mouse input, moves the cursor along a randomized, curved path every 10–35 s so
-  Teams, Slack, etc. don't flip you to "Away". Any real input hands control
-  straight back, and the cursor always returns to where you left it. Paused
-  while the screen is locked. Needs **Accessibility** permission
-  (System Settings → Privacy & Security → Accessibility).
+  countdown next to the icon while a timed session runs — tinted red in the
+  final 5 minutes
+- **Notification when a timed session ends** on its own
+- **Keep status active** *(opt-in)* — stops Teams, Slack and other
+  presence-tracking apps from flipping you to "Away":
+  - Only runs **during a caffeinate session**, so it honors the session's
+    timer and "while app runs" target
+  - Waits until you've had **30 s with no keyboard or mouse input**, then
+    moves the cursor along a randomized, curved path every 10–35 s
+  - **Any real input hands control straight back** (even mid-movement), and
+    the cursor always returns to exactly where you left it
+  - Paused while the screen is locked
+  - Needs **Accessibility** permission (System Settings → Privacy & Security →
+    Accessibility) — the dropdown prompts and links there
 - **Launch at login** (via `SMAppService`)
 - **Last-used flags + duration are remembered** across launches
 
@@ -70,6 +76,9 @@ Click the menubar icon to open the dropdown:
 - **Idle state** — flag toggles, duration picker, and an optional
   "Stay awake while app runs" picker. The **Start** button is disabled until
   you pick at least one flag.
+- **Keep status active** — tick it in either state; it kicks in with the next
+  (or current) session and shows its status underneath (e.g. "starts after
+  12s idle", "Keeping you active").
 - **Running state** — the dropdown shows the active arguments, a countdown
   (if a duration was set), and a **Stop** button. Quitting the app also stops
   any active session — no orphaned caffeinate processes.
@@ -104,10 +113,13 @@ swift test                # works if full Xcode is installed
 Package.swift                       SPM manifest (macOS 13+)
 Sources/CaffeinateMenubar/
   CaffeinateMenubarApp.swift        @main App + AppDelegate
-  Models/                           CaffeinateFlags, SessionConfig, SessionState
-  Services/                         Controller, RunningApps, LaunchAtLogin
-  Views/                            FlagPicker, DurationPicker, AppPicker, root
-Tests/CaffeinateMenubarTests/       22 swift-testing tests
+  Models/                           CaffeinateFlags, SessionConfig, SessionState,
+                                    JigglePath, UserIdleTracker
+  Services/                         Controller, RunningApps, LaunchAtLogin,
+                                    Notifications, UpdateChecker, ActivitySimulator
+  Views/                            FlagPicker, DurationPicker, AppPicker,
+                                    ActivitySimulatorSection, root
+Tests/CaffeinateMenubarTests/       49 swift-testing tests
 scripts/
   make-app.sh                       Wraps binary into a .app bundle
   test.sh                           CLT-compatible test wrapper
@@ -123,5 +135,9 @@ The unit tests use Swift's modern `Testing` framework and cover:
 - `SessionConfig` validation (empty flags, zero/negative duration, etc.)
 - `CaffeinateController` state transitions, including auto-return-to-idle
   when the underlying process exits on its own
+- "Keep status active": randomized paths stay on-screen and return home,
+  synthetic moves aren't mistaken for the user, any real input yields control,
+  and it only runs while a session is active (fake environment — tests never
+  move the real cursor)
 - The `CaffeinateProcess` protocol seam means tests don't actually spawn
   `/usr/bin/caffeinate` — see `Tests/CaffeinateMenubarTests/CaffeinateControllerTests.swift`
