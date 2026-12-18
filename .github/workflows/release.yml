@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     name: Build & release
-    runs-on: macos-14
+    runs-on: macos-latest
     environment: prod
     steps:
       - name: Check out source
