@@ -46,15 +46,20 @@ so Gatekeeper opens them with no warnings.
   - `-d` — prevent display sleep
   - `-m` — prevent disk idle sleep
   - `-s` — prevent system sleep *(only takes effect on AC power)*
-- **Timed sessions:** Indefinite / 30 min / 1 hour / 2 hours / Custom
-  (any positive number of minutes, no upper bound)
+- **Timed sessions:** Indefinite / 30 min / 1 hour / 2 hours / Until a time
+  (e.g. 5:30 PM) / Custom (any positive number of minutes, no upper bound).
+  Sessions end on time even if the Mac slept partway through
+- **Extend a running session** with +15m / +30m / +1h, or from the
+  notification shown 5 minutes before it ends
+- **Battery cutoff** — ends the session at 10 / 20 / 30 / 50% battery, or when
+  you unplug. Set to 20% by default; choose "Never" to turn it off
 - **Tie a session to a running app** — pick any user-visible app and the
   session ends automatically when that app quits
 - **Visual state indicator:** the menubar icon swaps between
   `cup.and.saucer` (idle) and `cup.and.saucer.fill` (active), with a live
   countdown next to the icon while a timed session runs — tinted red in the
   final 5 minutes
-- **Notification when a timed session ends** on its own
+- **Notification when a session ends** on its own, saying why
 - **Keep status active** *(opt-in)* — stops Teams, Slack and other
   presence-tracking apps from flipping you to "Away":
   - Only runs **during a caffeinate session**, so it honors the session's
@@ -114,12 +119,13 @@ Package.swift                       SPM manifest (macOS 13+)
 Sources/CaffeinateMenubar/
   CaffeinateMenubarApp.swift        @main App + AppDelegate
   Models/                           CaffeinateFlags, SessionConfig, SessionState,
-                                    JigglePath, UserIdleTracker
+                                    JigglePath, UserIdleTracker, BatteryCutoff
   Services/                         Controller, RunningApps, LaunchAtLogin,
-                                    Notifications, UpdateChecker, ActivitySimulator
+                                    Notifications, UpdateChecker, ActivitySimulator,
+                                    SessionMonitor, PowerService
   Views/                            FlagPicker, DurationPicker, AppPicker,
                                     ActivitySimulatorSection, root
-Tests/CaffeinateMenubarTests/       49 swift-testing tests
+Tests/CaffeinateMenubarTests/       59 swift-testing tests
 scripts/
   make-app.sh                       Wraps binary into a .app bundle
   test.sh                           CLT-compatible test wrapper

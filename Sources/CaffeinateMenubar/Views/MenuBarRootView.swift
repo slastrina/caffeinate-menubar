@@ -7,10 +7,13 @@ struct MenuBarRootView: View {
     @EnvironmentObject var launchAtLogin: LaunchAtLoginService
     @EnvironmentObject var updateChecker: UpdateCheckerService
     @EnvironmentObject var activitySimulator: ActivitySimulator
+    @EnvironmentObject var power: PowerService
 
     @AppStorage("flags.rawValue") private var flagsRawValue: Int = CaffeinateFlags.preventIdleSleep.rawValue
     @AppStorage("duration.option") private var durationOption: DurationOption = .indefinite
     @AppStorage("duration.customMinutes") private var customMinutes: Int = 60
+    @AppStorage("duration.untilMinuteOfDay") private var untilMinuteOfDay: Int = 17 * 60 + 30
+    @AppStorage(BatteryCutoff.defaultsKey) private var batteryCutoff: BatteryCutoff = .defaultValue
     @State private var targetApp: RunningApp?
 
     private var flagsBinding: Binding<CaffeinateFlags> {
@@ -30,8 +33,15 @@ struct MenuBarRootView: View {
                 runningSection
             } else {
                 FlagPickerView(flags: flagsBinding)
-                DurationPickerView(option: $durationOption, customMinutes: $customMinutes)
+                DurationPickerView(
+                    option: $durationOption,
+                    customMinutes: $customMinutes,
+                    untilMinuteOfDay: $untilMinuteOfDay
+                )
                 AppPickerView(service: runningApps, selection: $targetApp)
+                if power.status != nil {
+                    batteryCutoffPicker
+                }
             }
 
             Divider()
@@ -63,6 +73,32 @@ struct MenuBarRootView: View {
         .background(MenuWindowHeightFitter())
     }
 
+    private var batteryCutoffPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("End session on battery")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Picker("", selection: $batteryCutoff) {
+                ForEach(BatteryCutoff.allCases) { cutoff in
+                    Text(cutoff.label).tag(cutoff)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            if let status = power.status, batteryCutoff.isBatteryTooLow(status) {
+                Label("Battery is at \(status.percent)%. Plug in or lower the limit to start.",
+                      systemImage: "battery.25")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var isBatteryTooLow: Bool {
+        power.status.map(batteryCutoff.isBatteryTooLow) ?? false
+    }
+
     private var header: some View {
         HStack(spacing: 6) {
             Image(systemName: controller.state.isRunning ? "cup.and.saucer.fill" : "cup.and.saucer")
@@ -86,6 +122,11 @@ struct MenuBarRootView: View {
                     .font(.callout.monospaced())
                 if let duration = config.durationSeconds {
                     CountdownView(startedAt: startedAt, totalSeconds: duration)
+                    HStack(spacing: 6) {
+                        extendButton("+15m", minutes: 15)
+                        extendButton("+30m", minutes: 30)
+                        extendButton("+1h", minutes: 60)
+                    }
                 } else if config.targetPID == nil {
                     Text("No time limit")
                         .font(.caption)
@@ -100,6 +141,18 @@ struct MenuBarRootView: View {
         }
     }
 
+    private func extendButton(_ title: String, minutes: Int) -> some View {
+        Button(title) {
+            do {
+                try controller.extend(by: minutes * 60)
+            } catch {
+                NSSound.beep()
+            }
+        }
+        .controlSize(.small)
+        .help("Add \(minutes) minutes to this session")
+    }
+
     private var actionRow: some View {
         HStack {
             if controller.state.isRunning {
@@ -111,7 +164,7 @@ struct MenuBarRootView: View {
                 Button("Start") { startSession() }
                     .keyboardShortcut(.return)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!proposedConfig.isValid)
+                    .disabled(!proposedConfig.isValid || isBatteryTooLow)
             }
             Spacer()
         }
@@ -122,7 +175,8 @@ struct MenuBarRootView: View {
             flags: CaffeinateFlags(rawValue: flagsRawValue),
             durationSeconds: DurationOption.resolveSeconds(
                 option: durationOption,
-                customMinutes: customMinutes
+                customMinutes: customMinutes,
+                untilMinuteOfDay: untilMinuteOfDay
             ),
             targetPID: targetApp?.pid,
             targetAppName: targetApp?.name

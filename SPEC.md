@@ -226,9 +226,11 @@ Derived from the answers given:
    Last-used selection persists in `UserDefaults`.
 
 2. **Timed sessions.** Duration picker: `Indefinite` / `30 min` / `1 hour` /
-   `2 hours` / `Custom…` (custom = number input in minutes). When a duration is
-   set, the app passes `-t <seconds>` to caffeinate and shows a countdown in the
-   dropdown.
+   `2 hours` / `Until a time…` / `Custom…` (custom = number input in minutes).
+   When a duration is set, the app shows a countdown and ends the session itself
+   at the wall-clock deadline. It also passes `-t <seconds>` to caffeinate as a
+   backstop, but that timer pauses while the Mac sleeps so it can't be relied on.
+   A running timed session can be extended.
 
 3. **"Stay awake while this app runs".** Optional app picker populated from
    `NSWorkspace.shared.runningApplications` (filtered to apps with a regular
@@ -244,7 +246,11 @@ Derived from the answers given:
 5. **Launch at login.** Toggle in the dropdown using `SMAppService.mainApp`.
    Reflects current registration state on launch.
 
-6. **Quit.** Standard menu item.
+6. **Battery cutoff.** Ends the session at a chosen battery level, or on
+   unplugging. Defaults to 20%. Never applies while charging, and hidden on Macs
+   without a battery.
+
+7. **Quit.** Standard menu item.
 
 ---
 

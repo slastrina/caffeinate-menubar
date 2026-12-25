@@ -6,16 +6,27 @@ import Combine
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sessionEndCancellable: AnyCancellable?
     private var sessionRunningCancellable: AnyCancellable?
+    private var endingSoonCancellable: AnyCancellable?
+    private var clearWarningCancellable: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        let services = SharedServices.shared
+        services.power.startObserving()
+        services.notifications.registerActions()
+        services.notifications.onExtend = { try? services.controller.extend(by: $0) }
+        endingSoonCancellable = services.monitor.isEndingSoon.sink {
+            MainActor.assumeIsolated { services.notifications.notifyEndingSoon() }
+        }
+        clearWarningCancellable = services.controller.$state.dropFirst().sink { _ in
+            MainActor.assumeIsolated { services.notifications.clearEndingSoon() }
+        }
         SharedServices.shared.notifications.requestAuthorizationIfNeeded()
         sessionEndCancellable = SharedServices.shared.controller
             .didEndSessionNaturally
-            .sink { config in
+            .sink { end in
                 MainActor.assumeIsolated {
-                    let args = config.flags.arguments.joined(separator: " ")
-                    SharedServices.shared.notifications.notifySessionEnded(args: args)
+                    SharedServices.shared.notifications.notifySessionEnded(end)
                 }
             }
         // "Keep status active" only runs inside a caffeinate session, so it
@@ -51,7 +62,11 @@ final class SharedServices {
     let updateChecker = UpdateCheckerService()
     let notifications = NotificationService()
     let activitySimulator = ActivitySimulator()
-    private init() {}
+    let power = PowerService()
+    let monitor: SessionMonitor
+    private init() {
+        monitor = SessionMonitor(controller: controller, power: power)
+    }
 }
 
 @main
@@ -62,6 +77,7 @@ struct CaffeinateMenubarApp: App {
     @StateObject private var launchAtLogin = SharedServices.shared.launchAtLogin
     @StateObject private var updateChecker = SharedServices.shared.updateChecker
     @StateObject private var activitySimulator = SharedServices.shared.activitySimulator
+    @StateObject private var power = SharedServices.shared.power
 
     init() {
         SharedServices.shared.updateChecker.start()
@@ -75,6 +91,7 @@ struct CaffeinateMenubarApp: App {
                 .environmentObject(launchAtLogin)
                 .environmentObject(updateChecker)
                 .environmentObject(activitySimulator)
+                .environmentObject(power)
         } label: {
             MenuBarLabelView(state: controller.state)
         }

@@ -19,11 +19,11 @@ enum CaffeinateError: Error, Equatable {
 final class CaffeinateController: ObservableObject {
     @Published private(set) var state: SessionState = .idle
 
-    /// Emits the config of any session that ended on its own (caffeinate
-    /// exited because its `-t` timer expired). Manual stops via `stop()` do
+    /// Emits any session that ended without the user stopping it (time ran
+    /// out, watched app quit, or battery cutoff). Manual stops via `stop()` do
     /// not publish here, so subscribers can fire "session finished"
     /// notifications without false positives for user-initiated cancels.
-    let didEndSessionNaturally = PassthroughSubject<SessionConfig, Never>()
+    let didEndSessionNaturally = PassthroughSubject<SessionEnd, Never>()
 
     private let processFactory: CaffeinateProcessFactory
     private var process: CaffeinateProcess?
@@ -42,15 +42,7 @@ final class CaffeinateController: ObservableObject {
             stop()
         }
 
-        let newProcess = processFactory(config.arguments)
-        newProcess.terminationHandler = { [weak self] terminated in
-            Task { @MainActor [weak self] in
-                self?.handleTermination(of: terminated)
-            }
-        }
-
-        try newProcess.run()
-        process = newProcess
+        process = try launch(config)
         state = .running(config: config, startedAt: Date())
         logger.info("started caffeinate with arguments \(config.arguments.joined(separator: " "), privacy: .public)")
     }
@@ -63,6 +55,53 @@ final class CaffeinateController: ObservableObject {
         state = .idle
     }
 
+    /// Adds time to a timed session. caffeinate can't change its timeout while
+    /// running, so a replacement starts before the old process is stopped,
+    /// leaving no moment when the Mac could sleep.
+    func extend(by seconds: Int, now: Date = Date()) throws {
+        guard seconds > 0,
+              case .running(var config, let startedAt) = state,
+              let duration = config.durationSeconds,
+              let remaining = state.remainingSeconds(now: now) else { return }
+
+        var processConfig = config
+        processConfig.durationSeconds = remaining + seconds
+        let oldProcess = process
+        process = try launch(processConfig)
+        oldProcess?.terminate()
+
+        config.durationSeconds = duration + seconds
+        state = .running(config: config, startedAt: startedAt)
+        logger.info("extended session by \(seconds)s")
+    }
+
+    /// caffeinate's own `-t` timer pauses while the Mac sleeps, so it can
+    /// outlive the countdown by however long the Mac was asleep. The wall
+    /// clock decides when a session is over; `-t` is only a backstop.
+    func endIfExpired(now: Date = Date()) {
+        if state.remainingSeconds(now: now) == 0 {
+            end(reason: .finished)
+        }
+    }
+
+    /// Ends the session on the app's behalf and tells subscribers why.
+    func end(reason: SessionEndReason) {
+        guard let config = state.runningConfig else { return }
+        stop()
+        didEndSessionNaturally.send(SessionEnd(config: config, reason: reason))
+    }
+
+    private func launch(_ config: SessionConfig) throws -> CaffeinateProcess {
+        let newProcess = processFactory(config.arguments)
+        newProcess.terminationHandler = { [weak self] terminated in
+            Task { @MainActor [weak self] in
+                self?.handleTermination(of: terminated)
+            }
+        }
+        try newProcess.run()
+        return newProcess
+    }
+
     private func handleTermination(of terminated: CaffeinateProcess) {
         guard process === terminated else { return }
         logger.info("caffeinate exited; returning to idle")
@@ -70,7 +109,7 @@ final class CaffeinateController: ObservableObject {
         process = nil
         state = .idle
         if let endedConfig {
-            didEndSessionNaturally.send(endedConfig)
+            didEndSessionNaturally.send(SessionEnd(config: endedConfig, reason: .finished))
         }
     }
 }

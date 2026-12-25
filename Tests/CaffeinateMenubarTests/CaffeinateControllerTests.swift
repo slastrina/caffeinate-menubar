@@ -137,7 +137,7 @@ struct CaffeinateControllerTests {
         let controller = CaffeinateController(processFactory: recorder.makeFactory())
         let config = SessionConfig(flags: .preventIdleSleep, durationSeconds: 1)
 
-        var received: [SessionConfig] = []
+        var received: [SessionEnd] = []
         let cancellable = controller.didEndSessionNaturally.sink { received.append($0) }
         defer { cancellable.cancel() }
 
@@ -145,7 +145,7 @@ struct CaffeinateControllerTests {
         recorder.spawned[0].simulateExit()
         await Task.yield()
 
-        #expect(received == [config])
+        #expect(received == [SessionEnd(config: config, reason: .finished)])
     }
 
     @Test("Manual stop does not publish didEndSessionNaturally")
@@ -153,7 +153,7 @@ struct CaffeinateControllerTests {
         let recorder = ProcessRecorder()
         let controller = CaffeinateController(processFactory: recorder.makeFactory())
 
-        var received: [SessionConfig] = []
+        var received: [SessionEnd] = []
         let cancellable = controller.didEndSessionNaturally.sink { received.append($0) }
         defer { cancellable.cancel() }
 

@@ -37,11 +37,7 @@ struct MenuBarLabelView: View {
     }
 
     private var remainingSeconds: Int? {
-        guard case .running(let config, let startedAt) = state,
-              let duration = config.durationSeconds else {
-            return nil
-        }
-        return max(0, duration - Int(now.timeIntervalSince(startedAt)))
+        state.remainingSeconds(now: now)
     }
 
     /// Glanceable countdown for the menubar — minute-resolution above 1m,
